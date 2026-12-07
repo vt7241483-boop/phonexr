@@ -1,0 +1,53 @@
+name: Build PhoneXR iOS (unsigned)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "PhoneXR-iOS/**"
+      - ".github/workflows/build-ios.yml"
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure iOS project
+        run: |
+          cmake -S PhoneXR-iOS -B build-ios -G Xcode \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0
+
+      - name: Build unsigned iOS app
+        run: |
+          xcodebuild \
+            -project build-ios/PhoneXR.xcodeproj \
+            -scheme PhoneXR \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build-output \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="build-output/Build/Products/Release-iphoneos/PhoneXR.app"
+          test -d "$APP_PATH"
+          mkdir -p ipa/Payload
+          cp -R "$APP_PATH" ipa/Payload/
+          cd ipa
+          zip -qr ../PhoneXR-unsigned.ipa Payload
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhoneXR-unsigned-IPA
+          path: PhoneXR-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
